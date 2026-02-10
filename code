@@ -1,0 +1,194 @@
+# ==============================
+# PROFESSIONAL FRAUDULENT LOGIN DETECTION SYSTEM
+# ==============================
+
+!pip install ipywidgets pandas
+
+import hashlib
+import datetime
+from collections import deque
+import ipywidgets as widgets
+from IPython.display import display, clear_output, HTML
+import pandas as pd
+
+# ==============================
+# USERS DATABASE (HASHING)
+# ==============================
+users_db = {
+    "admin": hashlib.sha256("admin123".encode()).hexdigest(),
+    "burhan": hashlib.sha256("password123".encode()).hexdigest()
+}
+
+# ==============================
+# DATA STRUCTURES (DSA)
+# ==============================
+login_history = []
+failed_attempts = {}
+suspicious_ips = set()
+multi_location_alert = {}
+user_registered_location = {}  # NEW: store the first city for each user
+
+# ==============================
+# FRAUD DETECTION FUNCTION (UPDATED)
+# ==============================
+def detect_fraud(username, ip_address, city, success):
+    if username not in failed_attempts:
+        failed_attempts[username] = deque(maxlen=3)
+    
+    # Store initial registration city for user (first login or registration)
+    if username not in user_registered_location and success:
+        user_registered_location[username] = city
+    
+    # Multi-location login detection (using city)
+    location = f"{city} ({ip_address})"
+    
+    # Check if user logs in from a different city than registered
+    if username in user_registered_location and success:
+        if city != user_registered_location[username]:
+            suspicious_ips.add(location)
+            return f"⚠️ ALERT: Login from unregistered city detected for {username}!"
+    
+    # Multi-location detection by IP
+    if username in multi_location_alert:
+        if location not in multi_location_alert[username]:
+            multi_location_alert[username].add(location)
+            if len(multi_location_alert[username]) > 1:
+                return f"⚠️ ALERT: Multi-location login detected for {username}!"
+    else:
+        multi_location_alert[username] = set()
+        multi_location_alert[username].add(location)
+    
+    # Failed login attempts detection
+    if not success:
+        failed_attempts[username].append("Failed")
+        if len(failed_attempts[username]) == 3:
+            suspicious_ips.add(location)
+            return "⚠️ ALERT: Account marked suspicious (3 failed attempts)"
+    else:
+        failed_attempts[username].clear()
+    
+    return "Login Checked"
+
+# ==============================
+# LOGIN FUNCTION
+# ==============================
+def login_system(username, password, ip_address, city):
+    encrypted_password = hashlib.sha256(password.encode()).hexdigest()
+    
+    if username in users_db and users_db[username] == encrypted_password:
+        result = "✅ Login Successful"
+        success = True
+    else:
+        result = "❌ Login Failed"
+        success = False
+    
+    fraud_message = detect_fraud(username, ip_address, city, success)
+    
+    login_history.append({
+        "Username": username,
+        "IP": ip_address,
+        "City": city,
+        "Time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "Status": result
+    })
+    
+    return result + "\n" + fraud_message
+
+# ==============================
+# REGISTER FUNCTION
+# ==============================
+def register_user(username, password):
+    if username in users_db:
+        return "❌ Username already exists!"
+    else:
+        users_db[username] = hashlib.sha256(password.encode()).hexdigest()
+        return f"✅ User '{username}' registered successfully!"
+
+# ==============================
+# GUI - PROFESSIONAL LAYOUT
+# ==============================
+
+title = widgets.HTML("<h2 style='color:darkblue;text-align:center'>🔐 Professional Fraudulent Login Detection</h2>")
+
+# Input Section
+username_input = widgets.Text(description="Username:", placeholder="Enter username")
+password_input = widgets.Password(description="Password:", placeholder="Enter password")
+ip_input = widgets.Text(description="IP Address:", placeholder="Enter IP address")
+city_input = widgets.Text(description="City:", placeholder="Enter city")
+
+input_box = widgets.VBox([username_input, password_input, ip_input, city_input],
+                         layout=widgets.Layout(padding='10px', border='2px solid #4CAF50', border_radius='10px'))
+
+# Buttons Section
+login_button = widgets.Button(description="Login", button_style='success', layout=widgets.Layout(width='120px'))
+register_button = widgets.Button(description="Register", button_style='primary', layout=widgets.Layout(width='120px'))
+history_button = widgets.Button(description="Login History", button_style='info', layout=widgets.Layout(width='150px'))
+suspicious_button = widgets.Button(description="Suspicious IPs", button_style='warning', layout=widgets.Layout(width='150px'))
+reset_button = widgets.Button(description="Reset System", button_style='danger', layout=widgets.Layout(width='120px'))
+
+buttons_box = widgets.HBox([login_button, register_button, history_button, suspicious_button, reset_button],
+                           layout=widgets.Layout(justify_content='space-between', padding='10px'))
+
+# Output Section
+output = widgets.Output(layout=widgets.Layout(border='2px solid #2196F3', padding='10px', border_radius='10px',
+                                             height='300px', overflow_y='auto'))
+
+# ==============================
+# BUTTON FUNCTIONS
+# ==============================
+def on_login_clicked(b):
+    with output:
+        clear_output()
+        result = login_system(username_input.value, password_input.value, ip_input.value, city_input.value)
+        display(HTML(f"<h4 style='color:green'>{result}</h4>"))
+
+def on_register_clicked(b):
+    with output:
+        clear_output()
+        result = register_user(username_input.value, password_input.value)
+        display(HTML(f"<h4 style='color:blue'>{result}</h4>"))
+
+def on_history_clicked(b):
+    with output:
+        clear_output()
+        display(HTML("<h3>📜 Login History</h3>"))
+        if login_history:
+            df = pd.DataFrame(login_history)
+            display(df)
+        else:
+            display(HTML("<b>No login history found.</b>"))
+
+def on_suspicious_clicked(b):
+    with output:
+        clear_output()
+        display(HTML("<h3>🚨 Suspicious Locations</h3>"))
+        if suspicious_ips:
+            for loc in suspicious_ips:
+                display(HTML(f"<b>{loc}</b>"))
+        else:
+            display(HTML("<b>No suspicious IPs detected.</b>"))
+
+def on_reset_clicked(b):
+    with output:
+        clear_output()
+        login_history.clear()
+        failed_attempts.clear()
+        suspicious_ips.clear()
+        multi_location_alert.clear()
+        user_registered_location.clear()
+        display(HTML("<h4 style='color:red'>System Reset Successfully ✅</h4>"))
+
+# Attach events
+login_button.on_click(on_login_clicked)
+register_button.on_click(on_register_clicked)
+history_button.on_click(on_history_clicked)
+suspicious_button.on_click(on_suspicious_clicked)
+reset_button.on_click(on_reset_clicked)
+
+# ==============================
+# DISPLAY GUI
+# ==============================
+display(title)
+display(input_box)
+display(buttons_box)
+display(output)
